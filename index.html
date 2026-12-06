@@ -908,6 +908,7 @@ function openLesson(idx){
   renderText();
   updateStats();
   showScreen('screen-lesson');
+  pushLessonState();
   const hint = document.getElementById('finger-hint');
   const nextCh = session.text[0];
   hint.innerHTML = `পরের কী চাপুন: <b>${nextCh===' '?'স্পেস':nextCh.toUpperCase()}</b> — ${FINGER_NAME[FINGER_MAP[nextCh.toLowerCase()]||'thumb']}`;
@@ -950,6 +951,7 @@ function openWeakPractice(){
   renderText();
   updateStats();
   showScreen('screen-lesson');
+  pushLessonState();
   const hint = document.getElementById('finger-hint');
   const nextCh = session.text[0];
   hint.innerHTML = `পরের কী চাপুন: <b>${nextCh===' '?'স্পেস':nextCh.toUpperCase()}</b> — ${FINGER_NAME[FINGER_MAP[nextCh.toLowerCase()]||'thumb']}`;
@@ -1163,11 +1165,18 @@ function showScreen(id){
   document.getElementById(id).classList.add('active');
 }
 
-document.getElementById('back-btn').addEventListener('click', ()=>{
+function goHome(){
   session = null;
   document.getElementById('result-overlay').classList.remove('open');
   renderHome();
   showScreen('screen-home');
+}
+
+document.getElementById('back-btn').addEventListener('click', ()=>{
+  // Step back through history so the in-app arrow and the phone's own
+  // back button take exactly the same path (and the history stack stays tidy).
+  if(history.state && history.state.screen === 'lesson') history.back();
+  else goHome();
 });
 
 document.getElementById('result-retry').addEventListener('click', ()=>{
@@ -1208,7 +1217,7 @@ document.getElementById('backup-btn').addEventListener('click', ()=>{
   backupText.readOnly = true;
   backupCopyBtn.style.display = 'block';
   backupRestoreConfirmBtn.style.display = 'none';
-  backupOverlay.classList.add('open');
+  openBackupOverlayUI();
 });
 
 document.getElementById('restore-btn').addEventListener('click', ()=>{
@@ -1218,7 +1227,7 @@ document.getElementById('restore-btn').addEventListener('click', ()=>{
   backupText.readOnly = false;
   backupCopyBtn.style.display = 'none';
   backupRestoreConfirmBtn.style.display = 'block';
-  backupOverlay.classList.add('open');
+  openBackupOverlayUI();
   backupText.focus();
 });
 
@@ -1244,16 +1253,45 @@ backupRestoreConfirmBtn.addEventListener('click', async ()=>{
     if(!progress.charStats) progress.charStats = {}; // backups made before this feature existed
     await saveProgress();
     renderHome();
-    backupOverlay.classList.remove('open');
+    dismissBackupOverlay();
   }catch(e){
     backupDesc.textContent = 'এই কোডটা ঠিক নেই — আগে কপি করা পুরো কোডটা হুবহু পেস্ট করেছেন কিনা দেখুন।';
     backupDesc.style.color = 'var(--coral)';
   }
 });
 
-document.getElementById('backup-close-btn').addEventListener('click', ()=>{
+document.getElementById('backup-close-btn').addEventListener('click', dismissBackupOverlay);
+
+/* ============================================================
+   PHONE BACK-BUTTON SUPPORT
+   ============================================================
+   The app is one page that swaps "screens" in and out, so the phone's
+   own back button used to see nothing to go back to and closed the
+   whole app. Now each deeper screen (a lesson, the backup box) adds a
+   history entry when it opens, and going "back" just closes that
+   screen and returns to the one underneath. */
+function pushLessonState(){
+  if(!(history.state && history.state.screen === 'lesson')){
+    history.pushState({screen:'lesson'}, '');
+  }
+}
+function openBackupOverlayUI(){
+  backupOverlay.classList.add('open');
+  if(!(history.state && history.state.screen === 'backup')){
+    history.pushState({screen:'backup'}, '');
+  }
+}
+function closeBackupOverlayUI(){
   backupOverlay.classList.remove('open');
   backupDesc.style.color = '';
+}
+function dismissBackupOverlay(){
+  if(history.state && history.state.screen === 'backup') history.back();
+  else closeBackupOverlayUI();
+}
+window.addEventListener('popstate', ()=>{
+  closeBackupOverlayUI();
+  if(document.getElementById('screen-lesson').classList.contains('active')) goHome();
 });
 
 /* ============================================================
@@ -1263,6 +1301,7 @@ document.addEventListener('contextmenu', (e)=> e.preventDefault());
 document.addEventListener('selectstart', (e)=> e.preventDefault());
 
 (async function init(){
+  history.replaceState({screen:'home'}, '');
   renderKeyboard();
   await loadProgress();
   renderHome();
